@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Container Photo Upload</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root{--bg:#f3f4f6;--card:#fff;--ink:#1c2230;--muted:#6b7280;--line:#dfe3e8;--accent:#0b5cad;--accent-soft:#e7f0fa;--ok:#1a7f37;--err:#c62828}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--ink);color:#fff;padding:14px 18px;font-size:18px;font-weight:600}
+  main{max-width:820px;margin:0 auto;padding:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+  .grid{display:grid;grid-template-columns:1fr;gap:12px}
+  @media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr)}}
+  .field label{display:block;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px}
+  select,input[type=text]{width:100%;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-height:48px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row input{flex:1;min-width:0}
+  .newrow{display:none;margin-top:8px}
+  .newrow.show{display:flex}
+  .container{margin-top:14px}
+  hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+  .btn{padding:12px 18px;min-height:48px;border-radius:8px;border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+  .btn.light{background:#eef0f3;color:var(--ink)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .path{background:var(--accent-soft);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:15px}
+  .path a{color:var(--accent);font-size:13px}
+  .actions{display:flex;gap:8px;margin-bottom:8px}
+  .actions .btn{flex:1}
+  label.opt{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);margin:6px 0 12px}
+  .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+  .thumb{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#ddd}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:16px;cursor:pointer}
+  .thumb .st{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:12px;color:#fff;background:rgba(0,0,0,.55)}
+  .thumb.done .st{background:var(--ok)}
+  .thumb.error .st{background:var(--err)}
+  .bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;margin:12px 0 4px}
+  .bar div{height:100%;width:0;background:var(--accent);transition:width .2s}
+  .msg{font-size:14px;min-height:20px;margin-top:6px}
+  .msg.ok{color:var(--ok)} .msg.err{color:var(--err)}
+  #fileInput{display:none}
+  #pinScreen{max-width:360px;margin:40px auto;text-align:center}
+  #pinScreen h2{margin:0 0 6px}
+  #pinScreen p{color:var(--muted);font-size:14px;margin:0 0 16px}
+  #pinInput{text-align:center;font-size:24px;letter-spacing:.3em;margin-bottom:12px}
+  #pinScreen .btn{width:100%}
+  .hidden{display:none}
+  .lookup{margin-top:10px;font-size:15px}
+  .lookup .found{background:#e8f5ec;color:var(--ok);border-radius:8px;padding:10px 12px;font-weight:600}
+  .lookup .missing{background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:12px}
+  .lookup .missing p{margin:0 0 10px}
+  .lookup .warn{color:#a15c00;font-size:14px;margin:0 0 10px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font:inherit;font-size:14px;cursor:pointer}
+  #containerInput{text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+  #containerInput::placeholder{text-transform:none;letter-spacing:0;font-weight:400}
+</style>
+</head>
+<body>
+<header>Container Photo Upload</header>
+<main>
+  <section class="card hidden" id="pinScreen">
+    <h2>Enter PIN</h2>
+    <p>Ask your supervisor for the app PIN.</p>
+    <input type="password" id="pinInput" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')submitPin()" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:8px">
+    <button class="btn" onclick="submitPin()">Open</button>
+    <div class="msg err" id="pinMsg"></div>
+  </section>
+
+  <section class="card hidden" id="appScreen">
+    <div class="grid" id="dateFields"></div>
+    <div class="container" id="containerField"></div>
+
+    <hr>
+
+    <div class="path" id="path">Choose the date, then find or create the container.</div>
+    <div class="actions">
+      <button class="btn light" id="pickBtn" onclick="$('fileInput').click()" disabled>+ Add photos</button>
+      <button class="btn" id="uploadBtn" onclick="uploadAll()" disabled>Upload</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" multiple onchange="addFiles(this.files); this.value='';">
+    <div class="thumbs" id="thumbs"></div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="msg" id="msg"></div>
+  </section>
+</main>
+
+<script>
+// ▼▼▼ Paste your Apps Script /exec URL between the quotes ▼▼▼
+const API_URL = 'PASTE_APPS_SCRIPT_EXEC_URL_HERE';
+
+// Folder levels under "Container Photo": depth 1..4
+const LEVELS = [
+  { name: 'Year',      newLabel: '+ New year…' },
+  { name: 'Month',     newLabel: 'Find or create other month…', hint: 'Type month, e.g. September' },
+  { name: 'Date',      newLabel: 'Find or create other date…',  hint: 'Type date, e.g. 5' },
+  { name: 'Container', newLabel: '+ New container…' }
+];
+const LAST = LEVELS.length - 1;
+const S = { sel: [null, null, null, null], lists: [[], [], [], []], queue: [], busy: false, pin: '' };
+const loadToken = [0, 0, 0, 0];
+const RECENT = 3;
+// Every photo is resized before upload to save Drive space.
+// 2560 px on the longest side at 85% JPEG keeps text, seals and damage sharp.
+const MAX_SIDE = 2560;
+const JPEG_QUALITY = 0.85;   // how many recent months/dates to show in the drop-down
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Send a request to the Apps Script. text/plain keeps it a "simple" request that every browser allows.
+async function call(fn, ...args) {
+  let data;
+  try {
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn, args: [S.pin, ...args] })
+    });
+    data = await r.json();
+  } catch (e) {
+    throw new Error('No connection to Drive. Check the internet and try again.');
+  }
+  if (!data.ok) {
+    if (String(data.error).includes('WRONG_PIN')) showPin('PIN is wrong or has changed.');
+    throw new Error(data.error);
+  }
+  return data.result;
+}
+const errText = e => (e && e.message) || String(e);
+function setMsg(text, cls) { $('msg').textContent = text || ''; $('msg').className = 'msg ' + (cls || ''); }
+const container = () => S.sel[LAST];
+
+// ---------- Folder pickers ----------
+function fieldHtml(i) {
+  const L = LEVELS[i];
+  const upper = i === LAST ? ' style="text-transform:uppercase"' : '';
+  return `
+    <div class="field">
+      <label>${L.name}</label>
+      <select id="sel${i}" onchange="onSelect(${i})" disabled><option>—</option></select>
+      <div class="row newrow" id="newrow${i}">
+        <input type="text" id="newname${i}" placeholder="${L.hint || 'New ' + L.name.toLowerCase() + ' name'}" autocomplete="off"${upper}
+          onkeydown="if(event.key==='Enter')${i === 0 ? 'createLevel' : 'lookupLevel'}(${i})" oninput="$('lookup${i}').innerHTML=''">
+        <button class="btn light" onclick="${i === 0 ? 'createLevel' : 'lookupLevel'}(${i})">${i === 0 ? 'Create' : 'Find'}</button>
+      </div>
+      <div class="lookup" id="lookup${i}"></div>
+    </div>`;
+}
+
+async function loadLevel(i) {
+  const token = ++loadToken[i];
+  const parentId = i === 0 ? '' : S.sel[i - 1].id;
+  const sel = $('sel' + i);
+  sel.disabled = true;
+  sel.innerHTML = '<option>Loading…</option>';
+  try {
+    const list = await call('listFolders', parentId, i);
+    if (token !== loadToken[i]) return;           // a newer choice replaced this one
+    S.lists[i] = list;
+  } catch (e) {
+    if (token !== loadToken[i]) return;
+    sel.innerHTML = '<option>Could not load</option>';
+    setMsg('Could not load ' + LEVELS[i].name.toLowerCase() + ' folders: ' + errText(e), 'err');
+    return;
+  }
+  // Year/Month/Date: pick the newest automatically. Container: make the user choose.
+  const first = S.lists[i][0];
+  renderLevel(i, i === LAST ? '' : (first ? first.id : '__new'));
+}
+
+function renderLevel(i, selectedId) {
+  const sel = $('sel' + i);
+  // Year: show all. Month/Date: only the most recent few, plus the chosen one if it's older.
+  let shown = i === 0 ? S.lists[i].slice() : S.lists[i].slice(0, RECENT);
+  const chosen = S.lists[i].find(f => f.id === selectedId);
+  if (chosen && !shown.includes(chosen)) shown.push(chosen);
+  sel.innerHTML = shown.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('')
+    + `<option value="__new">${LEVELS[i].newLabel}</option>`;
+  sel.value = selectedId;
+  sel.disabled = S.busy;
+  onSelect(i);
+}
+
+function onSelect(i) {
+  const v = $('sel' + i).value;
+  // Clear this level and everything below it
+  for (let k = i; k <= LAST; k++) {
+    S.sel[k] = null;
+    if (k > i && k < LAST) {
+      $('sel' + k).innerHTML = '<option>—</option>';
+      $('sel' + k).disabled = true;
+      $('newrow' + k).classList.remove('show');
+      $('lookup' + k).innerHTML = '';
+    }
+  }
+  $('newrow' + i).classList.toggle('show', v === '__new');
+  $('lookup' + i).innerHTML = '';
+  if (v === '__new') { $('newname' + i).focus(); }
+  else if (v) {
+    S.sel[i] = S.lists[i].find(f => f.id === v);
+    if (i < LAST - 1) loadLevel(i + 1);
+  }
+  resetContainer();
+  updateUI();
+}
+
+async function createLevel(i) {
+  const input = $('newname' + i);
+  const name = input.value.trim();
+  if (!name) return;
+  const parentId = i === 0 ? '' : S.sel[i - 1].id;
+  try {
+    const f = await call('createFolder', parentId, i, name);
+    input.value = '';
+    if (!S.lists[i].some(x => x.id === f.id)) S.lists[i].unshift(f);
+    renderLevel(i, f.id);
+    setMsg(`Folder "${f.name}" ready.`, 'ok');
+  } catch (e) {
+    setMsg('Could not create folder: ' + errText(e), 'err');
+  }
+}
+
+// ---------- Month / Date lookup ----------
+const normName = s => {
+  const t = String(s || '').trim().toLowerCase();
+  return /^\d+$/.test(t) ? String(+t) : t;          // "05" and "5" match
+};
+
+async function lookupLevel(i) {
+  const typed = $('newname' + i).value.trim();
+  if (!typed) return;
+  const parentId = S.sel[i - 1].id;
+  $('lookup' + i).innerHTML = '<span style="color:var(--muted)">Searching…</span>';
+  try {
+    S.lists[i] = await call('listFolders', parentId, i);     // fresh list
+  } catch (e) {
+    $('lookup' + i).innerHTML = '';
+    setMsg('Could not search: ' + errText(e), 'err');
+    return;
+  }
+  const f = S.lists[i].find(x => normName(x.name) === normName(typed));
+  if (f) { $('newname' + i).value = ''; renderLevel(i, f.id); return; }
+  const where = S.sel.slice(0, i).map(x => esc(x.name)).join(' / ');
+  $('lookup' + i).innerHTML = `
+    <div class="missing">
+      <p><b>${esc(typed)}</b> is not in ${where} yet.</p>
+      <button class="btn" onclick="createLevel(${i})">Create folder ${esc(typed)}</button>
+    </div>`;
+}
+
+// ---------- Container lookup ----------
+const normContainer = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// ISO 6346 check digit: 4 letters + 6 digits + 1 check digit.
+function checkDigitOk(n) {
+  if (!/^[A-Z]{4}\d{7}$/.test(n)) return false;
+  const val = ch => {
+    if (/\d/.test(ch)) return +ch;
+    let v = 10;                                   // A = 10, skipping 11, 22, 33
+    for (let c = 65; c < ch.charCodeAt(0); c++) { v++; if (v % 11 === 0) v++; }
+    return v;
+  };
+  let sum = 0;
+  for (let i = 0; i < 10; i++) sum += val(n[i]) * Math.pow(2, i);
+  return (sum % 11) % 10 === +n[10];
+}
+
+function resetContainer() {
+  S.sel[LAST] = null;
+  S.lists[LAST] = [];
+  const ready = !!S.sel[LAST - 1] && !S.busy;
+  $('containerInput').value = '';
+  $('containerInput').disabled = !ready;
+  $('findBtn').disabled = !ready;
+  $('lookup').innerHTML = '';
+}
+
+// Typing a new number always clears the current container, so photos can't go to the old one.
+function onContainerTyping() {
+  if (S.sel[LAST]) { S.sel[LAST] = null; updateUI(); }
+  $('lookup').innerHTML = '';
+}
+
+async function findContainer() {
+  const num = normContainer($('containerInput').value);
+  if (!num || !S.sel[LAST - 1] || S.busy) return;
+  $('containerInput').value = num;
+  $('findBtn').disabled = true;
+  $('lookup').innerHTML = '<span style="color:var(--muted)">Searching…</span>';
+  try {
+    S.lists[LAST] = await call('listFolders', S.sel[LAST - 1].id, LAST);   // always fresh
+  } catch (e) {
+    $('lookup').innerHTML = '';
+    setMsg('Could not search: ' + errText(e), 'err');
+    $('findBtn').disabled = false;
+    return;
+  }
+  $('findBtn').disabled = false;
+  if (normContainer($('containerInput').value) !== num) return;            // user kept typing
+
+  const exact = S.lists[LAST].find(f => normContainer(f.name) === num);
+  if (exact) return selectContainer(exact);
+
+  const day = S.sel.slice(0, LAST).map(f => esc(f.name)).join(' / ');
+  $('lookup').innerHTML = `
+    <div class="missing">
+      <p><b>${esc(num)}</b> is not in ${day} yet.</p>
+      ${checkDigitOk(num) ? '' : '<p class="warn">⚠ This doesn\'t look like a valid container number (check digit or format). Please double-check before creating.</p>'}
+      <button class="btn" onclick="createContainer('${esc(num)}')">Create folder ${esc(num)}</button>
+    </div>`;
+}
+
+function selectContainer(f) {
+  S.sel[LAST] = f;
+  $('containerInput').value = f.name;
+  $('lookup').innerHTML = `<div class="found">✓ ${esc(f.name)} selected, ready for photos</div>`;
+  setMsg('');
+  updateUI();
+}
+
+async function createContainer(num) {
+  if (S.busy) return;
+  $('lookup').innerHTML = '<span style="color:var(--muted)">Creating…</span>';
+  try {
+    const f = await call('createFolder', S.sel[LAST - 1].id, LAST, num);
+    S.lists[LAST].unshift(f);
+    selectContainer(f);
+  } catch (e) {
+    $('lookup').innerHTML = '';
+    setMsg('Could not create folder: ' + errText(e), 'err');
+  }
+}
+
+// ---------- Photos ----------
+function addFiles(files) {
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    S.queue.push({ file: f, url: URL.createObjectURL(f), status: 'pending' });
+  }
+  setMsg('');
+  renderThumbs();
+  updateUI();
+}
+
+function removeItem(i) {
+  if (S.busy) return;
+  URL.revokeObjectURL(S.queue[i].url);
+  S.queue.splice(i, 1);
+  renderThumbs();
+  updateUI();
+}
+
+function renderThumbs() {
+  const label = { pending: '', uploading: 'Uploading…', done: '✓ Uploaded', error: '✕ Failed' };
+  $('thumbs').innerHTML = S.queue.map((q, i) => `
+    <div class="thumb ${q.status}">
+      <img src="${q.url}" alt="">
+      ${q.status === 'pending' || q.status === 'error' ? `<button class="x" onclick="removeItem(${i})">✕</button>` : ''}
+      ${label[q.status] ? `<div class="st">${label[q.status]}</div>` : ''}
+    </div>`).join('');
+}
+
+function updateUI() {
+  const c = container();
+  const pending = S.queue.filter(q => q.status !== 'done').length;
+  $('pickBtn').disabled = !c || S.busy;
+  $('uploadBtn').disabled = !c || !pending || S.busy;
+  $('uploadBtn').textContent = S.busy ? 'Uploading…' : (pending ? `Upload ${pending} photo${pending > 1 ? 's' : ''}` : 'Upload');
+  for (let i = 0; i < LAST; i++) { if (S.busy) $('sel' + i).disabled = true; }
+  if (S.busy) { $('containerInput').disabled = true; $('findBtn').disabled = true; }
+  $('path').innerHTML = c
+    ? `Uploading to: <b>${S.sel.map(f => esc(f.name)).join(' / ')}</b><br>
+       <a href="https://drive.google.com/drive/folders/${c.id}" target="_blank">Open folder in Drive</a>`
+    : 'Choose the date, then find or create the container.';
+}
+
+const clean = s => String(s).trim().replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+function stamp() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function readAsBase64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = () => rej(new Error('Could not read file'));
+    r.readAsDataURL(blob);
+  });
+}
+
+// Resize to MAX_SIDE on the long edge and save as JPEG at JPEG_QUALITY
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(img.src);
+      const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(new Error('Resize failed')), 'image/jpeg', JPEG_QUALITY);
+    };
+    img.onerror = () => rej(new Error('Could not open image'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function prepare(file) {
+  let b = null;
+  try { b = await shrink(file); } catch (e) { /* format the browser can't resize: upload as is */ }
+  if (b && b.size < file.size) {
+    return { b64: await readAsBase64(b), type: 'image/jpeg', ext: 'jpg' };
+  }
+  // Already small (or couldn't be resized): keep the original
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  return { b64: await readAsBase64(file), type: file.type || 'image/jpeg', ext };
+}
+
+async function uploadAll() {
+  const c = container();
+  if (!c || S.busy) return;
+  const todo = S.queue.filter(q => q.status !== 'done');
+  if (!todo.length) return;
+  S.busy = true; updateUI(); setMsg('');
+  const base = `${clean(c.name)}_${stamp()}`;
+  let ok = 0, fail = 0, n = 0;
+
+  for (const q of todo) {
+    q.status = 'uploading'; renderThumbs();
+    n++;
+    try {
+      const p = await prepare(q.file);
+      const name = `${base}_${String(n).padStart(3, '0')}.${p.ext}`;
+      try { await call('uploadPhoto', c.id, name, p.type, p.b64); }
+      catch (e) { await call('uploadPhoto', c.id, name, p.type, p.b64); } // one retry
+      q.status = 'done'; ok++;
+    } catch (e) {
+      q.status = 'error'; fail++;
+    }
+    renderThumbs();
+    $('barFill').style.width = Math.round((ok + fail) / todo.length * 100) + '%';
+  }
+
+  S.queue.filter(q => q.status === 'done').forEach(q => URL.revokeObjectURL(q.url));
+  S.queue = S.queue.filter(q => q.status !== 'done');
+  S.busy = false;
+  for (let i = 0; i < LAST; i++) $('sel' + i).disabled = (i > 0 && !S.sel[i - 1]);
+  $('containerInput').disabled = $('findBtn').disabled = !S.sel[LAST - 1];
+  renderThumbs(); updateUI();
+  setTimeout(() => $('barFill').style.width = '0', 1500);
+  setMsg(fail
+    ? `${ok} uploaded, ${fail} failed — tap Upload to retry the failed ones.`
+    : `${ok} photo${ok > 1 ? 's' : ''} uploaded to ${c.name}.`, fail ? 'err' : 'ok');
+}
+
+window.addEventListener('beforeunload', e => { if (S.busy) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- PIN ----------
+function showPin(text) {
+  try { localStorage.removeItem('appPin'); } catch (e) {}
+  S.pin = '';
+  $('appScreen').classList.add('hidden');
+  $('pinScreen').classList.remove('hidden');
+  $('pinMsg').textContent = text || '';
+  $('pinInput').value = '';
+  $('pinInput').focus();
+}
+
+async function submitPin() {
+  const pin = $('pinInput').value.trim();
+  if (!pin) return;
+  S.pin = pin;
+  $('pinMsg').textContent = 'Checking…';
+  try {
+    await call('checkPin');
+    try { localStorage.setItem('appPin', pin); } catch (e) {}
+    startApp();
+  } catch (e) {
+    $('pinMsg').textContent = errText(e).includes('WRONG_PIN') ? 'Wrong PIN. Try again.' : 'Error: ' + errText(e);
+  }
+}
+
+function startApp() {
+  $('pinScreen').classList.add('hidden');
+  $('appScreen').classList.remove('hidden');
+  loadLevel(0);
+}
+
+// ---------- Start ----------
+$('dateFields').innerHTML = [0, 1, 2].map(fieldHtml).join('');
+$('containerField').innerHTML = `
+  <div class="field">
+    <label>Container number</label>
+    <div class="row">
+      <input type="text" id="containerInput" placeholder="Type container number, e.g. MSCU1234567" autocomplete="off" autocapitalize="characters" spellcheck="false" disabled
+        oninput="onContainerTyping()" onkeydown="if(event.key==='Enter')findContainer()">
+      <button class="btn" id="findBtn" onclick="findContainer()" disabled>Find</button>
+    </div>
+    <div class="lookup" id="lookup"></div>
+  </div>`;
+// Try the saved PIN (or no PIN). If the server accepts it, open the app; otherwise ask for the PIN.
+try { S.pin = localStorage.getItem('appPin') || ''; } catch (e) { S.pin = ''; }
+if (API_URL.startsWith('PASTE')) {
+  document.querySelector('main').innerHTML = '<div class="card" style="margin-top:20px">Setup needed: paste the Apps Script /exec URL into API_URL in index.html.</div>';
+} else {
+  call('checkPin').then(startApp, e => errText(e).includes('WRONG_PIN') ? showPin('') :
+    (document.querySelector('main').innerHTML = '<div class="card" style="margin-top:20px;color:#c62828">Could not reach Drive: ' + esc(errText(e)) + '</div>'));
+}
+</script>
+</body>
+</html>
